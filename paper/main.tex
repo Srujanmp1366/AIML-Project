@@ -1,0 +1,450 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+
+% Marker for parts still to be written / checked. Delete before submission.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\begin{document}
+
+\title{Forecast-Driven Carbon-Aware Workload Scheduling\\on the Indian Grid}
+
+\author{\IEEEauthorblockN{1\textsuperscript{st} Sreeya Chand}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{M. S. Ramaiah Institute of Technology}\\
+Bengaluru, India \\
+email address}
+\and
+\IEEEauthorblockN{2\textsuperscript{nd} Shreyas Biradar}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{M. S. Ramaiah Institute of Technology}\\
+Bengaluru, India \\
+email address}
+\and
+\IEEEauthorblockN{3\textsuperscript{rd} Srujan M P}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{M. S. Ramaiah Institute of Technology}\\
+Bengaluru, India \\
+email address}
+\and
+\IEEEauthorblockN{4\textsuperscript{th} Vachana B R}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{M. S. Ramaiah Institute of Technology}\\
+Bengaluru, India \\
+email address}
+}
+
+\maketitle
+
+\begin{abstract}
+A computing task will generate varying levels of carbon emissions depending on when the task occurs, due to the varying carbon intensity of the grid electricity. This is due to varying sources of energy being used to power the grid such as coal, solar, wind and hydroelectric. However, this has not been widely researched for the Indian regional grids. Most research focuses on the European and United States grids. Also, when evaluating forecasting models, this is often done purely on how accurate the prediction is.
+
+In this work we developed a forecasting model to predict the carbon intensity for each hour of the next 24 hours for each of the 5 Indian grid zones (East, North-East, North, South and West). We split the data, which contains 43,800 samples per zone, into training, validation and testing sets. The whole year of 2025 is reserved for testing. We improved upon a 7-day same-hour baseline by using the LightGBM algorithm. Our model achieved a MAE of between 6.0 and 16.4~gCO$_2$eq/kWh on our testing set. For each of the 5 zones our model outperformed all 4 baselines, with a reduction in error of between 6\% and 14\% when compared to the same hour of the previous day.
+
+We demonstrate the usefulness of our model by using the forecasted values to schedule tasks in a carbon aware manner. Instead of using the predicted values, we calculated the emissions based on the true carbon intensity. For tasks that require 4 hours of execution we were able to reduce the emissions by up to 23.8\% by using the forecasted values to schedule our tasks. This achieved 81--99\% of the potential savings we could achieve with perfect foresight. However, surprisingly, our model didn't always achieve the greatest savings. Despite having a higher accuracy, the same-hour-previous-day baseline achieved almost the same result, with 23.75\% saving compared to 23.81\% on 4 hour tasks in the North. Even more surprisingly, the 7-day mean baseline achieved slightly better results than our model in each zone.
+
+One key thing to note is that the amount of CO$_2$ we can save depends heavily on the regional grid. For example, we achieved 24.0\% savings using perfect foresight in the North zone but only 2.6\% in the East zone. This is roughly 9 times less, due to the varying carbon intensities throughout the day. This work was carried out using one carbon intensity source and four synthetic workload traces. No statistical significance testing was carried out.
+\end{abstract}
+
+\begin{IEEEkeywords}
+carbon-aware scheduling, carbon intensity forecasting, delay-tolerant workloads, Indian power grid, trace-driven simulation
+\end{IEEEkeywords}
+
+%==========================================================
+\section{Introduction}
+Recently there has been a huge increase in computing demands. This comes from an increase in the usage of machine learning and the resources required to train the models. This has led to an increase in electricity usage. The amount of CO$_2$ emitted during a computing task depends on the amount of energy consumed and the carbon intensity of the electricity. The carbon intensity of electricity varies throughout the day depending on what sources of energy are contributing to the electricity. This will vary depending on the season.
+
+This allows us to reduce the emissions from computing without changing the workload. If we can delay tasks from running we can schedule them to run when the electricity is cleaner. This is known as temporal workload shifting.
+
+India is an interesting case to look at as the regional grids have very varying levels of carbon intensity. While the country is heavily reliant on coal based electricity, not all regions have the same level of emissions. During 2021--2025 the average carbon intensity varied between 428~gCO$_2$eq/kWh in the North-East zone and 707~gCO$_2$eq/kWh in the East zone. There is also a big difference in the daily variation. The East zone only has approximately 4.7\% daily variation, however the North zone saw a 28.7\% daily variation. This can cause large differences in how much we can save by shifting tasks. Some grids offer more opportunity to reduce emissions through scheduling while others don't vary as much.
+
+To schedule tasks we need to know what the carbon intensity will be in the future. Most forecasting methods look at how accurate the predictions are using metrics such as Mean Absolute Error (MAE). However, this doesn't necessarily mean that it will help with scheduling. The scheduler just needs to know when the electricity is relatively clean. Therefore accuracy in knowing the correct order may be more important than knowing the exact carbon intensity. This can cause two forecasting models with very different prediction errors to both recommend the same time to execute the task. This causes the main question in this study to be: Does a more accurate carbon intensity model help with scheduling and reduce emissions?
+
+Most of the work carried out on carbon aware scheduling has been using data from the European and United States grids. Forecasting models are usually discussed in terms of how accurate they are. There is not much research looking at multiple regional grids within India.
+
+This paper makes 3 main contributions. First, we have developed a forecasting model to predict carbon intensity for each of the 5 Indian grid zones using a day ahead approach. We have implemented an automatic data leakage checking mechanism to ensure no leakage occurred. Our model was compared to 4 baselines using a separate testing year. Second, we have analysed the usefulness of our model by using the forecasted values to schedule tasks. Instead of using the predicted values to calculate our savings we used the true values. We have also included a perfect foresight oracle to act as our best possible scenario. We looked at scheduling by choosing the window directly for 1, 4 and 8 hour tasks. We also looked at full simulations taking into account the GPU capacity limitations and deadlines. Third, we have investigated if more accurate forecasting will always give us greater savings. We found that while our model reduced the MAE by between 6\% and 14\% compared to the same hour previous day baseline, the CO$_2$ savings were only up to 0.4 percentage points higher. We also found that the regional grid our task is running on plays a much bigger role in determining how much we can save.
+
+This study looks at average carbon intensity and does not consider marginal emissions. This is an area worth looking into for future work. We will now outline the rest of this paper. Section~II looks at related work. Section~III describes the dataset and problem formulation. Section~IV explains our methodology. Section~V details our experimental setup. Section~VI discusses our results. Section~VII outlines the limitations and gives our conclusion.
+
+%==========================================================
+\section{Related Work}
+Going through existing research on this topic, we found that most of the work covers either carbon intensity forecasting or scheduling. Integrating the two as one pipeline has been tried (EcoSchedAI, Sohrabbeig et al.), but not deeply explored for the Indian grid.
+
+DACF gave one of the first day-ahead carbon intensity forecasts. It trains a neural network for each generation source and combines the predicted outputs using each source's emission factor. CarbonCast extended this to 96 hours. Its first tier predicts generation for each source, and its second tier combines those predictions with weather forecasts and past carbon intensity. For India there is no open hourly data for each source, so we use Electricity Maps, which estimates part of the missing data. % VERIFY: no open per-source hourly data for India (team note said Grid-India data exists but is unused)
+CarbonX also skips the sources and forecasts from past carbon intensity alone, using one general foundation model across 214 grids. % VERIFY: number of grids
+Our forecaster doesn't model individual sources either; we directly take the carbon intensity. It uses LightGBM on lagged carbon intensity and calendar features, and it predicts a correction to the 7-day same-hour mean, not the raw value, because tree models cannot extrapolate the long-term fall in carbon intensity.
+
+CASPER moves web requests between regions. Every hour it decides how many servers have to run in each region, and a load balancer sends requests to the cleaner, lower carbon intensity regions. Spatial shifting like this needs several regions, so in scenarios where the work has to stay in a particular facility or centre, it cannot be useful. EcoSchedAI applies the idea to individual developers. A CNN forecasts carbon intensity six hours ahead, and rule-based and DQN policies decide whether a training job should start now or wait. Its forecast only looks six hours ahead, and it was tested on a single training job. % VERIFY against the paper
+We also shift jobs in time, and we stay inside one zone (details in Section~III).
+
+Wiesner et al. showed that shifting jobs in time can cut emissions, but their paper had no public forecasts for their regions. They imitated forecast error by adding Gaussian noise to the real carbon intensity:
+\begin{equation}
+\hat{c}(t) = c(t) + \varepsilon(t), \quad \varepsilon(t) \sim \mathcal{N}(0, \sigma^2).
+\end{equation}
+Their limitations section explains what this misses: real errors are correlated, so a forecast can stay too high or too low for several hours. We add no synthetic noise. The scheduler always works from out-of-sample LightGBM forecasts for five Indian zones. The model is trained on hourly data from 2021 to 2024 and tested on 2025.
+
+Most importantly, Sohrabbeig et al. showed that a low MAE or MAPE does not guarantee a good schedule. Basically, when two regions have similar carbon intensity, a small error can swap them, while a larger error that keeps the order does no harm. Just because a forecast has lower error doesn't mean it will give you the best schedule. They tested this only for spatial placement, on regions whose carbon intensity curves often cross. We ask the same question, but we rank the hours of the day instead of regions. In zones with a strong, regular daily pattern, even a simple forecast can find the cleanest hours, so a better forecast may add little. In less regular zones it may matter more, because a more accurate forecast is more likely to find the right low-carbon hours. To show this clearly, we report forecast quality (MAE, and skill over a same-hour-previous-day baseline) next to decision quality (savings over Run-Now, and the gap to the perfect-foresight oracle at each deadline $k$).
+
+%==========================================================
+\section{Data and Problem Foundation}
+
+\subsection{Carbon Intensity Data}
+We use hourly carbon intensity from Electricity Maps for the five Indian grid zones: East (IN-EA), North-East (IN-NE), North (IN-NO), South (IN-SO) and West (IN-WE). The data runs from 1 January 2021 to 30 December 2025. That is 43,800 hourly values for each zone, and no hours are missing. The values are lifecycle emission factors. Electricity Maps traces the power flowing between regions to work them out, so we use the published series and did not calculate it ourselves.
+
+Electricity Maps also says how each hour was produced. In the East zone 60.6\% of the hours are modeled estimates, and in the other four zones 77.5\% are. This means the signal is modeled and not metered. Our results are therefore about forecasting and scheduling against this published signal. We use average carbon intensity and do not compute marginal emissions.
+
+Table~\ref{tab:dataset} summarizes the zones. The daily swing is the median difference between the highest and lowest hour of a day, shown in g/kWh and as a percentage of the mean. The zones are very different. East is the dirtiest and almost flat during the day, while North and South swing by more than 120~g/kWh. Fig.~\ref{fig:diurnal} shows the average daily shape in the 2025 test year. In the 2025 data the cleanest hour is 12:00 IST in North, South, West and East, but 18:00 in North-East. We do not know the cause of these patterns from our data.
+
+\begin{table}[t]
+\caption{Carbon intensity data per zone, 2021--2025 (43,800 hourly values each).}
+\label{tab:dataset}
+\centering
+\small
+\begin{tabular}{llrrrr}
+\toprule
+Zone & Region & Mean & Swing & Swing (\%) & Estimated (\%) \\
+\midrule
+IN-EA & East       & 706.8 &  33 &  4.7 & 60.6 \\
+IN-NE & North-East & 427.7 &  43 & 10.1 & 77.5 \\
+IN-NO & North      & 530.6 & 152 & 28.7 & 77.5 \\
+IN-SO & South      & 516.0 & 126 & 24.4 & 77.5 \\
+IN-WE & West       & 657.7 &  80 & 12.2 & 77.5 \\
+\bottomrule
+\end{tabular}
+\par\vspace{2pt}{\footnotesize Mean and swing in gCO$_2$eq/kWh.}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_diurnal.pdf}
+\caption{Average daily profile of carbon intensity in 2025, shown as the difference from each zone's daily mean.}
+\label{fig:diurnal}
+\end{figure}
+
+\subsection{Scheduling Problem Formulation}
+The carbon intensity forecasts are used for scheduling delay-tolerant computational jobs. A job $j$ is characterized by its arrival time $a_j$, execution duration $p_j$ (in hours), the number of GPUs it needs $g_j$, and its deferrability. For deferrable workloads, the completion deadline is set to
+\begin{equation}
+d_j = a_j + k,
+\end{equation}
+where $k$ is the allowed time from submission to completion, including the job's runtime. The scheduler knows the remaining computation and the time left before the deadline.
+
+Let $x_{j,t}\in\{0,1\}$ denote whether job $j$ is running in hour $t$, and let $C$ be the total number of GPUs available. Then
+\begin{equation}
+\sum_{j} g_j\, x_{j,t} \le C \quad \text{for every hour } t.
+\end{equation}
+Using the predicted carbon intensity $\hat{c}_t$, the scheduling objective is to minimize the estimated emissions of the workload:
+\begin{equation}
+\min_{x}\; \sum_{j}\sum_{t} x_{j,t}\, g_j\, P_{\mathrm{gpu}}\, \mathrm{PUE}\, \Delta\, \hat{c}_t ,
+\end{equation}
+where $P_{\mathrm{gpu}}$ is the power consumption of one GPU, $\mathrm{PUE}$ is the power usage effectiveness of the facility, and $\Delta$ is the length of an execution interval in hours. Each job must also run only after its arrival and receive enough execution time to complete before its deadline, that is, $x_{j,t}=0$ for $t<a_j$ or $t\ge d_j$ and $\sum_t x_{j,t}\Delta \ge p_j$. The scheduler we implemented pursues this objective with heuristics and does not solve the formulation as a global optimization problem.
+
+An important scheduling parameter is the remaining slack, calculated as
+\begin{equation}
+s_j(t) = d_j - t - r_j(t),
+\end{equation}
+where $r_j(t)$ is the remaining execution time of job $j$ at time $t$. When the slack is positive, a job can be postponed further. When it is zero or negative, the job must run immediately to have any chance of meeting its deadline. Slack is also used to give priority to urgent jobs when several workloads compete for the same GPUs.
+
+%==========================================================
+\section{Methodology}
+
+\subsection{Carbon Intensity Forecasting}
+Fig.~\ref{fig:pipeline} shows the whole pipeline. This subsection covers the forecaster.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{fig_pipeline.pdf}
+\caption{Pipeline from the carbon intensity data to the scheduling results. The forecaster is trained once per zone. Forecasts are used one hour after they are issued, and emissions are always scored with the actual carbon intensity.}
+\label{fig:pipeline}
+\end{figure*}
+
+\noindent\textbf{Task.} At every hour $t$ the model predicts the carbon intensity for the next 24 hours, $t+1,\dots,t+24$, using only data up to hour $t$. We call this day ahead because of the length of the horizon. A new 24-hour forecast is issued every hour. We train one model for each zone, and each model is trained once.
+
+\noindent\textbf{Base and correction.} The base forecast is the mean of the same hour over the previous 7 days:
+\begin{equation}
+B_{t+h} = \frac{1}{7}\sum_{i=1}^{7} c_{t+h-24i}.
+\end{equation}
+LightGBM does not predict the carbon intensity itself. It predicts the correction to this base, and the forecast is
+\begin{equation}
+\hat{c}_{t+h} = B_{t+h} + f(\mathbf{x}_{t,h}),
+\end{equation}
+where $\mathbf{x}_{t,h}$ are the features for issue hour $t$ and horizon $h$. We do this because tree models cannot predict values outside the range they saw in training, and carbon intensity in India falls over the years. A raw-value model would be stuck above the 2025 values. Predicting the difference from the base takes the level out and leaves the pattern for the trees to learn. For the same reason all the level features are written relative to $B_{t+h}$.
+
+\noindent\textbf{Features.} The model has 19 features (Table~\ref{tab:features}). One row is built for every issue hour and horizon, so each issue hour gives 24 rows.
+
+\begin{table}[t]
+\caption{Forecaster inputs. All values use data available at issue hour $t$.}
+\label{tab:features}
+\centering
+\small
+\begin{tabular}{p{0.2\columnwidth}p{0.68\columnwidth}}
+\toprule
+Group & Features \\
+\midrule
+Recent history & value now, value 1 h ago, change over 1 h, change versus the same hour yesterday, 24 h mean and standard deviation, 168 h mean \\
+Target-hour lags & value 24 h, 48 h and 168 h before the target hour \\
+Calendar (IST) & hour, day of week, month, day-of-year (sine and cosine), weekend, Indian holiday \\
+Other & horizon $h$, issue hour (IST) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Training.} We use a learning rate of 0.03, 63 leaves, at least 50 samples per leaf, 80\% row and column sampling and L2 regularization of 1.0. The number of trees is chosen by early stopping on the validation set with a patience of 100 rounds. This gave between 93 and 160 trees (East 134, North-East 160, North 93, South 136, West 157). The model is then refit on the training and validation data with that number of trees. The seed is fixed at 42. Holidays come from the Python \texttt{holidays} package for India.
+
+\noindent\textbf{Leakage check.} Every feature uses data from the issue hour or earlier. To make sure of this, the code picks three random issue hours and replaces everything after each of them with random numbers. It then builds the features again and checks that the features at that issue hour did not change. The run stops if they do.
+
+\subsection{Carbon-Aware Workload Scheduler}
+The scheduler module takes as input a 24-hour carbon intensity forecast, the current queue of workloads, their remaining execution times and deadlines, and the available GPU capacity. It decides which jobs to execute at the current decision point. Instead of fixing an execution schedule when a job arrives, it keeps re-evaluating the jobs as time progresses. This lets it react to changing carbon forecasts and resource availability.
+
+In the main experiments, we evaluate four policies.
+\begin{enumerate}
+\item \textit{Run-Now:} This is the carbon-agnostic baseline. It executes the jobs in queue order as long as enough GPUs are available and ignores grid carbon intensity. Its emissions are the baseline against which carbon-aware policies are evaluated.
+\item \textit{Threshold-Based Scheduling:} This policy compares the predicted carbon intensity of the current hour with the median of the previous 30 days of observed intensity. A deferrable job waits if the predicted intensity is not below this threshold. If a job's slack is zero or negative, it runs regardless of the carbon intensity. The historical median excludes the current hour, because the current observation is not yet available.
+\item \textit{Forecast-Greedy Scheduling:} This policy uses the predicted hourly carbon intensity to find favorable execution periods. For each job, the usable forecast horizon is limited by its deadline and by the 24-hour forecast window. The predicted intensities are sorted in ascending order, and the policy selects as many low-carbon hours as the ceiling of the job's remaining duration. A non-urgent job is considered for execution if the current hour is in this set. Urgent jobs get priority, and the other eligible jobs are sorted by remaining slack. GPUs are then allocated greedily to the jobs that fit completely within the available capacity.
+
+Because decisions are made at every scheduling event, execution can be interrupted and resumed later. The policy therefore shifts work in time, and a job does not have to run in one uninterrupted block.
+\item \textit{Perfect-Information Greedy (Oracle):} To study the effect of forecast error, we run the same greedy scheduler with the actual future carbon intensity instead of the forecast. This gives a perfect-foresight benchmark for our heuristic. It is not a globally optimal schedule, because resource allocation and job selection are still greedy and the lookahead is limited to 24 hours.
+\end{enumerate}
+
+Our implementation also contains a guarded greedy variant. It compares the predicted cost of running now with that of later contiguous execution periods, and it accounts for the resume overhead and a forecast-error margin. We do not use it in the default four-policy comparison.
+
+In all policies, GPU allocation is limited by the configured cluster capacity. Non-deferrable workloads have priority over flexible jobs. Even though urgent jobs are prioritized, deadline violations can still occur when resources are insufficient.
+
+\subsection{Trace-Driven Simulation Framework}
+We use an event-driven simulator to evaluate the scheduling policies and do not run workloads on a physical GPU cluster. The simulator takes three inputs: a workload trace, the actual hourly grid carbon intensity, and hourly carbon intensity forecasts. Scheduling decisions use the forecast, while emissions are computed from the actual grid observations.
+
+At the start of the simulation, workload records are sorted by arrival time and converted into job objects that hold their execution requirements and remaining work. Arriving jobs enter the active queue. Non-deferrable jobs are allocated resources first, and the selected policy then decides which deferrable jobs run on the remaining GPUs.
+
+The simulation advances between job arrivals, job completions, hourly boundaries and the end of the evaluation period. At each event the set of running jobs may change. For jobs selected for execution, the remaining duration is reduced and the energy consumed is recorded. Completed jobs release their GPUs, and interrupted jobs keep their unfinished work for later.
+
+Grid carbon intensity is available hourly, but jobs can arrive or finish within an hour, so energy is computed from the actual duration of each execution segment, and the carbon intensity is assumed constant within the hour. For each hour $h$, the scheduler uses the 24-hour forecast issued at hour $h-1$, so it never has access to forecasts that would only become available in the future.
+
+For job $j$, the energy consumed during execution segment $s$ is modeled as
+\begin{equation}
+E_{j,s} = g_j\, P_{\mathrm{gpu}}\, \mathrm{PUE}\,(\tau_s + \rho_s),
+\end{equation}
+where $P_{\mathrm{gpu}}=0.4$~kW, $\mathrm{PUE}=1.5$, $\tau_s$ is the segment duration in hours, and $\rho_s$ is the resume energy overhead. When a previously interrupted job is resumed, we add 5 minutes of GPU-equivalent energy ($\rho_s = 5/60$~h). This overhead increases energy and emissions but does not add to the simulated execution time.
+
+We accumulate the actual emissions of each segment as
+\begin{equation}
+M_{j,s} = E_{j,s}\, c_{h(s)},
+\end{equation}
+where $c_{h(s)}$ is the observed grid carbon intensity of the corresponding hour. Predicted and observed carbon intensity are therefore kept separate, which allows us to study the effect of forecast error on the scheduling results.
+
+We record job start and completion times, unfinished workloads, deadline violations, added execution delay, energy consumption and GPU utilization. To avoid misleading comparisons caused by unfinished postponed jobs, the simulation continues for an additional completion period after the last admitted job. We report carbon savings only if both compared runs complete all admitted workloads. Carbon savings are calculated as
+\begin{equation}
+S = \frac{M_{\text{run-now}} - M_{\text{policy}}}{M_{\text{run-now}}} \times 100\%,
+\end{equation}
+where $M$ is the total actual emissions of a run.
+
+%==========================================================
+\section{Experimental Setup}
+
+\subsection{Scheduling and Simulation Configuration}
+We evaluate scheduling on four synthetic workload traces (Table~\ref{tab:workloads}), each consisting of deferrable, interruptible GPU jobs. We use several traces because a single trace is too narrow to support general conclusions. Workload A is our original preliminary trace. Workloads B, C and D were generated with fixed random seeds to vary job size, duration and arrival pattern. All job arrivals fall in January 2026. For evaluation against 2025 carbon intensity data, we shift the arrival year of every job to 2025 in memory and keep the arrival pattern unchanged. The source workload files are not modified.
+
+\begin{table*}[t]
+\caption{Workload traces.}
+\label{tab:workloads}
+\centering
+\footnotesize
+\begin{tabular}{lcllccc}
+\toprule
+Workload & Jobs & Arrivals & Durations (h) & GPUs per job & GPU-hours & Baseline energy (kWh) \\
+\midrule
+A & 40 & every 3 h, 2--6 Jan (4 days 21 h) & 4 & 8 & 960 & 768.0 \\
+B (mixed) & 50 & 2--15 Jan, any hour & \{1, 2, 4, 6\} & \{1, 2, 4, 8, 16\} & 936 & 561.6 \\
+C (work hours) & 50 & 2--15 Jan, 04--12 UTC only & \{2, 4, 6\} & \{4, 8, 16, 32\} & 3,760 & 2,256.2 \\
+D (mixed-50) & 50 & first 50 jobs of an earlier 100-job file & mixed & mixed & 1,182 & 709.2 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The simulator is hourly and trace-driven. It makes decisions at job arrivals, job completions and hour boundaries, and running jobs may be preempted. The energy model, the resume overhead and the use of actual carbon intensity for emissions are described in Section~IV-C. Forecasts come from our LightGBM model; they are issued one hour before use and cover a 24-hour horizon. The simulator can account for marginal emissions, but we do not evaluate them because we did not compute marginal emission factors.
+
+The job deadline is $a_j + k$, where $k$ includes the job's runtime. A 4-hour job with $k=6$ therefore has 2 hours of slack, and a 6-hour job with $k=6$ has none. We compare the four policies of Section~IV-B.
+
+We sweep $k \in \{6, 12, 24, 48\}$ hours and GPU capacity $C \in \{32, 64, 128, \text{unlimited}\}$. This gives 64 policy--deadline--capacity combinations per zone, and 320 runs per workload across the five zones (IN-EA, IN-NE, IN-NO, IN-SO, IN-WE), or 1,280 runs in total. Each zone is evaluated independently with its own carbon intensity data and forecasts, and there is no inter-regional migration.
+
+We report total energy, average-intensity emissions, percentage savings relative to Run-Now, completed and unfinished jobs, deadline misses, mean and 95th-percentile added delay (finish time minus arrival minus duration), and GPU utilization. Carbon savings are defined in Section~IV-C. For finite capacity $C$, utilization is
+\begin{equation}
+U = \frac{\text{busy GPU-hours}}{C \cdot T},
+\end{equation}
+where $T$ is the simulation duration in hours. Busy GPU-hours exclude the resume energy overhead, and utilization is undefined for unlimited capacity. Savings and oracle gaps are left blank if either compared run leaves jobs unfinished, but no run in our sweeps did.
+
+\subsection{Forecast Evaluation Setup}
+\noindent\textbf{Data split.} The split is by time. The training set is 1 January 2021 to 30 June 2024 (30,648 hours), the validation set is 1 July to 31 December 2024 (4,416 hours) and the test set is 1 January to 30 December 2025 (8,736 hours). Training rows are assigned by their target time, and test rows by their issue time.
+
+\noindent\textbf{Baselines.} We compare against four baselines. Persistence uses the value right now. Naive-24h uses the same hour yesterday. Naive-168h uses the same hour last week. The 7-day mean uses the average of that hour over the last 7 days, which is also the base of our model.
+
+\noindent\textbf{Forecast metrics.} MAE, RMSE and MAPE are calculated over every issue hour and horizon in the test year, on the same rows for every model. Skill is $1-\mathrm{MAE}_{\text{model}}/\mathrm{MAE}_{\text{naive-24h}}$. For rank accuracy we take the Spearman correlation between the predicted and the actual values of the 24 hours of one forecast, and average it over all issue hours. Persistence predicts a flat line, so it has no rank correlation.
+
+\noindent\textbf{Direct window test.} To link forecast quality to decisions without the simulator, we also schedule a job of $L$ hours directly. At each issue hour the policy picks the start time in the next 24 hours whose window has the lowest total predicted carbon intensity. We use $L\in\{1,4,8\}$. The saving is measured against starting now, using the actual carbon intensity, and averaged over all issue hours. The oracle does the same with the actual values, and share of oracle is the saving divided by the oracle saving. This is the test behind the 4 hour numbers in the abstract.
+
+%==========================================================
+\section{Results and Discussion}
+
+\subsection{Forecast Accuracy}
+Table~\ref{tab:mae} shows the test-year results. LightGBM has the lowest MAE in every zone, between 6.0 and 16.4~gCO$_2$eq/kWh. Compared with the same hour yesterday the error is 6\% to 14\% lower. Persistence is the worst, especially in North (99.3) and South (77.6), because the carbon intensity changes a lot over the day. Our model is closest to the baselines in the South, where the gain over naive-24h is only 6\%.
+
+\begin{table}[t]
+\caption{Test-year MAE (gCO$_2$eq/kWh). Skill is relative to naive-24h.}
+\label{tab:mae}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Zone & Pers. & N-168h & 7d mean & N-24h & LightGBM & Skill & MAPE (\%) \\
+\midrule
+East       & 15.36 & 11.32 &  7.94 &  6.79 & \textbf{6.01}  & 0.11 & 0.82 \\
+North-East & 30.22 & 31.26 & 21.83 & 18.97 & \textbf{16.38} & 0.14 & 4.10 \\
+North      & 99.32 & 24.91 & 18.06 & 15.13 & \textbf{13.44} & 0.11 & 2.68 \\
+South      & 77.57 & 37.65 & 25.09 & 17.28 & \textbf{16.24} & 0.06 & 3.43 \\
+West       & 64.62 & 25.62 & 18.51 & 14.01 & \textbf{12.81} & 0.09 & 2.00 \\
+\bottomrule
+\end{tabular}
+\par\vspace{2pt}{\footnotesize MAPE is for LightGBM.}
+\end{table}
+
+The advantage depends on how far ahead we forecast (Fig.~\ref{fig:horizon}). At 1 hour ahead LightGBM is far better than the baselines, for example 3.3 against 6.8~g/kWh in the East. As the horizon grows the gap closes, because the recent values tell us less. In the East the model is no better than naive-24h at hour 24, and in South and West it is slightly worse over the last hours (hours 23--24 and 22--24). The averages in Table~\ref{tab:mae} hide this. For a scheduler that looks a full day ahead, the far end of the forecast is the weaker part.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_mae_horizon.pdf}
+\caption{Test-year MAE by forecast horizon for naive-24h, the 7-day mean and LightGBM.}
+\label{fig:horizon}
+\end{figure*}
+
+\subsection{Accuracy versus Decision Quality}
+Table~\ref{tab:decision} puts forecast quality next to the savings of the direct window test for 4 hour jobs. The savings of the forecasts are all very close to the oracle in North, South and West (99\% of it), and further away in North-East (81\%) and East (93\%). The model with the lowest error is not the one with the highest saving. The 7-day mean has a higher MAE than naive-24h in every zone, but it saves more than naive-24h in every zone. It is also at least as good as LightGBM in every zone, by 0.13 points at most (North-East). The largest difference between our model and naive-24h is 0.42 points in North-East.
+
+\begin{table}[t]
+\caption{Forecast quality against savings for 4 hour jobs (direct window test, 2025). Saving is the percentage reduction versus starting now; $\rho$ is the mean Spearman rank correlation.}
+\label{tab:decision}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l|rrr|rrr|r}
+\toprule
+ & \multicolumn{3}{c|}{$\rho$} & \multicolumn{3}{c|}{Saving (\%)} & Oracle \\
+Zone & N-24h & 7d & LGBM & N-24h & 7d & LGBM & (\%) \\
+\midrule
+East       & 0.815 & 0.848 & 0.846 &  2.33 &  2.41 &  2.41 &  2.60 \\
+North-East & 0.681 & 0.745 & 0.728 &  5.72 &  6.27 &  6.14 &  7.77 \\
+North      & 0.949 & 0.957 & 0.954 & 23.75 & 23.84 & 23.81 & 24.00 \\
+South      & 0.922 & 0.925 & 0.926 & 20.29 & 20.36 & 20.34 & 20.52 \\
+West       & 0.892 & 0.893 & 0.894 & 13.94 & 14.01 & 14.00 & 14.10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The rank correlation explains this better than the error does. Naive-24h has the lowest rank correlation and the lowest saving in every zone. Between the 7-day mean and LightGBM the rank correlation is almost the same (within 0.017), and so are the savings. In three of five zones the model with the higher rank correlation also saves more. In the other two (South and West) the rank correlations differ by only 0.001 and the savings by less than 0.02 points. This supports the idea from Section~II that the scheduler needs the order of the hours and not the exact values. Where the daily pattern is regular, the order is easy to get, and a lower error buys almost nothing. It also fits what we see in North-East, which has the lowest rank correlation and the largest gap to the oracle. We only have five zones and no significance test, so we treat this as a pattern and not as a proven rule.
+
+%==========================================================
+\subsection{Carbon-Aware Scheduling Performance}
+Unless stated otherwise, results use Forecast-Greedy at 64 GPUs, and ``zone-mean'' averages the five zones.
+
+\noindent\textbf{Effect of the deadline window.} Savings rise steeply with $k$ and then flatten (Fig.~\ref{fig:savings}a, Table~\ref{tab:kmean}). For A, B and D, zone-mean savings go from 1.3--2.6\% at $k=6$ to 11.9--14.4\% at $k=24$. Extending to $k=48$ adds nothing: the change from $k=24$ is $-1.42$, $-0.21$ and $-0.12$ points for A, B and D. Mean added delay, however, keeps growing, from 11.6 to 33.1 h in A and from 10.8 to 22.5 h in B (Fig.~\ref{fig:savings}b). In these workloads, $k=24$ captures the carbon benefit at roughly one third of the $k=48$ delay.
+
+\begin{table}[t]
+\caption{Zone-mean carbon saved (\%) by Forecast-Greedy, 64 GPUs.}
+\label{tab:kmean}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Workload & $k=6$ & $k=12$ & $k=24$ & $k=48$ \\
+\midrule
+A & 1.26 & 7.36 & 14.44 & 13.02 \\
+B & 2.63 & 8.87 & 13.29 & 13.08 \\
+C & $-0.61$ & $-0.98$ & 5.71 & 6.16 \\
+D & 1.48 & 8.41 & 11.86 & 11.74 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_savings_delay_vs_k.pdf}
+\caption{Effect of the deadline window $k$ (Forecast-Greedy, 64 GPUs, zone mean). (a) Carbon saved relative to Run-Now; solid lines show the real forecast and dotted lines the oracle. (b) Mean added delay.}
+\label{fig:savings}
+\end{figure*}
+
+\noindent\textbf{Variation across Indian grid zones.} The benefit of temporal shifting differs strongly by zone, and the ranking is stable across workloads (Fig.~\ref{fig:zones}, Table~\ref{tab:zones}). At $k=24$, IN-NO saves 23.15\%, 23.46\%, 10.38\% and 20.93\% in A, B, C and D, while IN-EA saves only 4.28\%, 4.61\%, 0.52\% and 3.54\%. IN-SO is second in all four workloads, and IN-NE and IN-WE swap places only in C. Where the gap between high- and low-carbon hours is small, there is less to gain even with accurate forecasts. Our data is consistent with this explanation, but we did not measure the intra-day carbon intensity spread directly.
+
+\begin{table}[t]
+\caption{Carbon saved (\%) at $k=24$, 64 GPUs, Forecast-Greedy.}
+\label{tab:zones}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Zone & A & B & C & D \\
+\midrule
+IN-EA & 4.28 & 4.61 & 0.52 & 3.54 \\
+IN-NE & 11.83 & 10.56 & 3.54 & 10.92 \\
+IN-NO & 23.15 & 23.46 & 10.38 & 20.93 \\
+IN-SO & 22.09 & 18.03 & 9.55 & 16.12 \\
+IN-WE & 10.82 & 9.77 & 4.58 & 7.79 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_zone_savings.pdf}
+\caption{Carbon saved by Forecast-Greedy in each zone at $k=24$ and 64 GPUs, for the four workloads.}
+\label{fig:zones}
+\end{figure*}
+
+\noindent\textbf{Comparison with baselines and the oracle.} Forecast-Greedy roughly doubles the savings of the Threshold policy (Fig.~\ref{fig:policies}). At $k=24$ the zone-mean savings are 14.44 vs.\ 6.15\% (A), 13.29 vs.\ 6.30\% (B), 5.71 vs.\ 2.56\% (C) and 11.86 vs.\ 5.86\% (D). Threshold only asks whether the next hour is cleaner than usual, while Forecast-Greedy ranks the coming hours. In IN-NO at $k=24$, the oracle reaches 23.27, 23.71, 10.56 and 21.00\% in A--D, close to the forecast results above. The zone-mean gap between Forecast-Greedy and the oracle at $k=24$ is 0.10, 0.44, 0.42 and 0.41 points in A--D (Fig.~\ref{fig:gap}), so the forecast recovers nearly all of the available benefit.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_policy_comparison.pdf}
+\caption{Zone-mean carbon saved by Threshold, Forecast-Greedy and the oracle at $k=24$ and $k=48$ (64 GPUs) for workloads A--D.}
+\label{fig:policies}
+\end{figure*}
+
+\noindent\textbf{Gap growth at long windows.} The gap grows at $k=48$. In B, C and D the zone-mean gap rises to 1.08, 1.10 and 1.44 points, concentrated in IN-NE, where the largest single-cell gap is 0.82, 2.47, 2.66 and 3.56\% of the baseline in A--D. In A the gap stays small (0.15 points at $k=48$). Forecast errors therefore appear to matter more when the window is long. We hypothesize that a rolling-horizon policy keeps postponing on forecasts that do not materialize, but we have not tested this. In some cells the forecast policy beats the oracle (6 of 20 cells in A, 2 in B, 2 in C and 1 in D). This is expected because the oracle only looks 24 hours ahead and is not a global optimum.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig5_oracle_gap.pdf}
+\caption{Gap between Forecast-Greedy and the oracle, as a percentage of Run-Now emissions, for each zone and deadline window (64 GPUs). Positive values mean the forecast policy is worse than the oracle.}
+\label{fig:gap}
+\end{figure*}
+
+\noindent\textbf{Effect of GPU capacity.} Capacity matters only when a workload is large relative to the cluster (Fig.~\ref{fig:capacity}a). The Run-Now schedule peaks at 16, 24, 108 and 26 GPUs in A--D. At $k=24$, A, B and D lose little at 64 GPUs relative to unlimited capacity, and 128 GPUs is identical to unlimited. At 32 GPUs the loss relative to 64 GPUs is 4.87, 0.66 and 1.71 points in A, B and D. Workload C, which peaks at 108 GPUs, is capacity-bound: savings fall from 7.31\% (128 or unlimited) to 5.71\% (64 GPUs) and 1.71\% (32 GPUs).
+
+\noindent\textbf{Workload C: capacity contention.} In C, Forecast-Greedy at 64 GPUs saves nothing at $k=6$ and $k=12$ ($-0.61$ and $-0.98$\%), and the oracle also loses at these windows (Fig.~\ref{fig:savings}a). This points to capacity contention and resume overhead rather than forecast error. At $k=6$ the 6-hour jobs also have zero slack, so there is nothing to shift. Workload C is also the only one with deadline misses, since A, B and D have none in any of their 320 runs. At 64 GPUs, Forecast-Greedy averages 5.4, 1.2, 6.0 and 0.8 misses per run for $k=6$, 12, 24 and 48, against 3 at $k=6$ and none otherwise for Run-Now (Fig.~\ref{fig:capacity}b). At 32 GPUs even Run-Now misses 18 deadlines per run at $k=6$, which is a queueing limit independent of the policy. With 128 or unlimited GPUs there are no misses. A plausible explanation is that many jobs converge on the same cheap hours and then compete for GPUs, but we did not test this.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig4_capacity.pdf}
+\caption{(a) Zone-mean carbon saved by Forecast-Greedy versus GPU capacity at $k=24$. (b) Workload C: deadline misses per run versus $k$ for Forecast-Greedy and Run-Now at 64 and 32 GPUs; there are no misses at 128 or unlimited GPUs.}
+\label{fig:capacity}
+\end{figure*}
+
+\noindent\textbf{Energy overhead.} Resume overhead raises total energy by 0.09--2.29\% over Run-Now across zones and workloads at $k=24$ and 64 GPUs.
+
+\noindent\textbf{Forecast accuracy and savings.} Numerical forecast accuracy does not necessarily translate into proportionately higher savings, as noted in prior work on decision-focused forecasting \cite{sohrabbeig2025}. Scheduling depends on ranking cleaner and dirtier hours, so a forecast that captures the dominant daily pattern may already be enough. Our near-oracle results are consistent with this view. The forecasting analysis in Section~VI-B gives the numbers behind this.
+
+\noindent\textbf{Scope.} Results from the four workloads are reported side by side and are not pooled. They cover about two weeks of January 2025 carbon data with no confidence intervals, so differences below about 0.5 points should not be interpreted.
+
+%==========================================================
+\section{Limitations and Conclusion}
+\todo{Limitations (small synthetic workloads; average rather than marginal carbon intensity; 24-hour horizon versus $k=48$; interruptible jobs with a fixed resume cost; oracle is a benchmark, not an optimum; no idle-power or network model; check Electricity Maps data terms before releasing data) and conclusion.}
+
+%==========================================================
+\begin{thebibliography}{00}
+\bibitem{sohrabbeig2025} \todo{Complete reference for Sohrabbeig et al., 2025 (decision-focused learning for carbon-aware scheduling).}
+\end{thebibliography}
+
+\end{document}
+
+
+
