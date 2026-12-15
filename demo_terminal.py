@@ -2,8 +2,8 @@
 """GreenShift terminal demo: natural-language request -> carbon-aware schedule.
 
 Standalone: touches no existing project file. It READS
-  - forecasts_lightgbm_all_zones.csv   (real LightGBM day-ahead forecasts, 2025 test period)
-  - grid_truth_all_zones.csv           (real measured carbon intensity)
+  - forecast/forecasts_lightgbm_all_zones.csv   (real LightGBM day-ahead forecasts, 2025 test period)
+  - forecast/grid_truth_all_zones.csv           (real measured carbon intensity)
   - carbon-scheduler/scheduler.py      (existing scheduling policy, imported)
 
 NOTE: the language-understanding step is SIMULATED with regex rules (no LLM call).
@@ -82,8 +82,8 @@ def extract_constraints(text: str) -> dict:
 
 
 def load():
-    f = pd.read_csv(ROOT / "forecasts_lightgbm_all_zones.csv", parse_dates=["issue_time", "target_time"])
-    t = pd.read_csv(ROOT / "grid_truth_all_zones.csv", parse_dates=["time"])
+    f = pd.read_csv(ROOT / "forecast" / "forecasts_lightgbm_all_zones.csv", parse_dates=["issue_time", "target_time"])
+    t = pd.read_csv(ROOT / "forecast" / "grid_truth_all_zones.csv", parse_dates=["time"])
     return f, t
 
 

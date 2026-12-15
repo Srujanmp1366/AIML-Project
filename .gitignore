@@ -1,3 +1,12 @@
 *.xlsx
 venv/
 results/
+
+# Derived / licensed data: do not publish without checking Electricity Maps terms
+forecast/data/
+forecast/*_all_zones.csv
+
+# Python
+__pycache__/
+*.pyc
+.DS_Store

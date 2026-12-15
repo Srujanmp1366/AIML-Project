@@ -36,33 +36,37 @@ Does a more accurate carbon-intensity forecast give better carbon-aware scheduli
 ## Repository layout
 
 ```
-forecast_ci.py              forecaster: clean data, build features, train, evaluate (one zone per run)
-combine_results.py          merge the per-zone metrics into one cross-region table and chart
-combine-f.py                merge / split per-zone forecast files
-combine-gt.py               merge / split per-zone actual-carbon-intensity files
-mendeley_to_hourly.py       convert Grid-India monthly SCADA exports to hourly (exploratory, not used by the forecaster)
+forecast/                   the forecasting module (run its commands from inside this folder)
+  forecast_ci.py            forecaster: clean data, build features, train, evaluate (one zone per run)
+  combine_results.py        merge the per-zone metrics into one cross-region table and chart
+  combine-f.py              merge / split per-zone forecast files
+  combine-gt.py             merge / split per-zone actual-carbon-intensity files
+  mendeley_to_hourly.py     convert Grid-India monthly SCADA exports to hourly (exploratory, not used by the forecaster)
+  PROJECT_NOTES.md          study notes: what each step does and how to explain it
+  data/                     Electricity Maps input files (git-ignored, you download these)
+  results/                  per-zone outputs of forecast_ci.py (git-ignored, regenerate it)
 carbon-scheduler/           scheduler, simulator, CLI, React dashboard and Streamlit dashboard (own README)
 paper/                      LaTeX source and the scripts for the forecasting figures
 docs/figures/               figures used in this README
 demo_terminal.py            command-line demo of the natural-language front end (see GreenShift section)
-PROJECT_NOTES.md            study notes: what each step does and how to explain it
-results/                    per-zone outputs of forecast_ci.py (git-ignored, regenerate it)
+requirements.txt            Python dependencies for the forecaster and the demo
 ```
 
 ## Quick start
 
 ```bash
 python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt       # run from the repository root
 ```
 
-**1. Forecast one zone.** Download the hourly series for each zone from the [Electricity Maps data portal](https://www.electricitymaps.com/data-portal) (see [Data](#data)), then run once per zone:
+**1. Forecast one zone.** Run steps 1 and 2 from the `forecast/` folder. Download the hourly series for each zone from the [Electricity Maps data portal](https://www.electricitymaps.com/data-portal) (see [Data](#data)), then run once per zone:
 
 ```bash
-python forecast_ci.py --csv carbon_intensity_IN-NO.xlsx     # .csv or .xlsx; results go to results/IN-NO/
+cd forecast
+python forecast_ci.py --csv data/carbon_intensity_IN-NO.xlsx     # .csv or .xlsx; results go to forecast/results/IN-NO/
 ```
 
-**2. Combine the zones** into the cross-region table (`results/combined/`):
+**2. Combine the zones** into the cross-region table (`forecast/results/combined/`), still inside `forecast/`:
 
 ```bash
 python combine_results.py --results-dir results --out results/combined
@@ -73,8 +77,8 @@ python combine-gt.py --results-dir results --out grid_truth_all_zones.csv
 **3. Run the scheduling sweep** (4 policies × 4 deadline windows × 4 GPU capacities × 5 zones):
 
 ```bash
-cp forecasts_lightgbm_all_zones.csv grid_truth_all_zones.csv carbon-scheduler/data/
-cd carbon-scheduler
+cp forecasts_lightgbm_all_zones.csv grid_truth_all_zones.csv ../carbon-scheduler/data/
+cd ../carbon-scheduler
 pip install -r requirements.txt
 python run.py sweep --align-jobs-year          # full sweep, writes results/summary.csv and plots
 python run.py scenario --zone IN-NO --align-jobs-year   # one scenario (forecast_greedy, k = 24 h, 64 GPUs)
@@ -109,7 +113,7 @@ Useful flags for `forecast_ci.py`: `--train-end` (first validation date, default
 
 East is dirty and nearly flat through the day. North and South swing by more than 120 g/kWh, with a deep midday dip when solar is high.
 
-**The data files are not in the repository.** The raw Electricity Maps files (`*.xlsx`) are git-ignored. Check the Electricity Maps terms of use before publishing the data or the derived forecast files (`forecasts_lightgbm_all_zones.csv` is about 50 MB). We plan to release only the code and the synthetic workloads.
+**The data files are not in the repository.** The raw Electricity Maps files (`*.xlsx`) are git-ignored. Put them in `forecast/data/`. Check the Electricity Maps terms of use before publishing the data or the derived forecast files (`forecast/forecasts_lightgbm_all_zones.csv` is about 50 MB). We plan to release only the code and the synthetic workloads.
 
 ## The forecaster
 
@@ -132,7 +136,7 @@ India's grid gets cleaner every year, so 2025 values fall below anything in the 
 
 **Baselines.** `persistence` (value now), `naive_24h` (same hour yesterday), `naive_168h` (same hour last week), and `mean_7d_same_hour`.
 
-**Outputs of `forecast_ci.py`** (in `results/<zone>/`):
+**Outputs of `forecast_ci.py`** (in `forecast/results/<zone>/`):
 
 | File | What it is |
 |---|---|

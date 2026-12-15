@@ -6,7 +6,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 
-R = Path(__file__).resolve().parent.parent / "results"
+R = Path(__file__).resolve().parent.parent / "forecast" / "results"
 OUT = Path(__file__).resolve().parent
 ZONES = {"IN-EA": "East", "IN-NE": "North-East", "IN-NO": "North", "IN-SO": "South", "IN-WE": "West"}
 COL = {"IN-EA": "#0072B2", "IN-NE": "#009E73", "IN-NO": "#D55E00", "IN-SO": "#CC79A7", "IN-WE": "#E69F00"}
